@@ -20,6 +20,10 @@ export interface Task {
     isDaily: boolean;
     createdAt: number;
     completedAt?: number;
+    reminderTime?: number; // Timestamp for the time of day
+    enableNotification?: boolean;
+    scheduledDays?: number[]; // [0-6] for Sun-Sat
+    notificationId?: string;
 }
 
 export interface GameState {

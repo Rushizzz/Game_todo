@@ -19,6 +19,11 @@ echo "Running EAS Android build inside Docker..."
 # We default to running 'eas build --local --platform android'
 # User might need to pass EXPO_TOKEN env var if not relying on cached credentials or interactive login
 
+# Load environment variables from .env file if it exists
+if [ -f .env ]; then
+    export $(cat .env | xargs)
+fi
+
 # Check for EXPO_TOKEN
 if [ -z "$EXPO_TOKEN" ]; then
     echo "Warning: EXPO_TOKEN is not set."

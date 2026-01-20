@@ -1,6 +1,7 @@
-import { Plus, Repeat } from 'lucide-react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { Bell, Plus } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
-import { Dimensions, Modal, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Dimensions, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import ConfettiCannon from 'react-native-confetti-cannon';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import TaskCard from '../../components/TaskCard';
@@ -28,11 +29,14 @@ export default function QuestsScreen() {
     const completedTasks = tasks.filter(t => t.completed);
 
     const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-    
+
     const [selectedDays, setSelectedDays] = useState<number[]>([]);
+    const [enableReminder, setEnableReminder] = useState(false);
+    const [reminderTime, setReminderTime] = useState(new Date());
+    const [showTimePicker, setShowTimePicker] = useState(false);
 
     const toggleDay = (index: number) => {
-        setSelectedDays(prev => 
+        setSelectedDays(prev =>
             prev.includes(index) ? prev.filter(i => i !== index) : [...prev, index]
         );
     };
@@ -44,6 +48,8 @@ export default function QuestsScreen() {
         setDifficulty('easy');
         setAttribute('intelligence');
         setIsDaily(false);
+        setEnableReminder(false);
+        setReminderTime(new Date());
         setModalVisible(true);
     }
 
@@ -53,6 +59,14 @@ export default function QuestsScreen() {
         setDifficulty(task.difficulty);
         setAttribute(task.attribute);
         setIsDaily(task.isDaily || false);
+        setSelectedDays(task.scheduledDays || []);
+        if (task.reminderTime) {
+            setEnableReminder(true);
+            setReminderTime(new Date(task.reminderTime));
+        } else {
+            setEnableReminder(false);
+            setReminderTime(new Date());
+        }
         setModalVisible(true);
     }
 
@@ -77,22 +91,32 @@ export default function QuestsScreen() {
     //     setModalVisible(false);
     // };
 
+
     const handleSaveTask = () => {
-    if (!title) return;
-    const taskData = {
-        title,
-        difficulty,
-        attribute,
-        selectedDays, // Store the array of days (0-6)
-        isDaily: selectedDays.length === 7
+        if (!title) return;
+        const taskData: any = {
+            title,
+            difficulty,
+            attribute,
+            selectedDays, // Store the array of days (0-6)
+            isDaily: selectedDays.length === 7,
+            enableNotification: enableReminder,
+            reminderTime: enableReminder ? reminderTime.getTime() : undefined,
+            scheduledDays: selectedDays,
+        };
+
+        if (editingTaskId) {
+            updateTask(editingTaskId, taskData);
+        } else {
+            addTask(taskData);
+        }
+        setModalVisible(false);
     };
 
-    if (editingTaskId) {
-        updateTask(editingTaskId, taskData);
-    } else {
-        addTask(taskData);
-    }
-    setModalVisible(false);
+    const onChangeTime = (event: any, selectedDate?: Date) => {
+        const currentDate = selectedDate || reminderTime;
+        setShowTimePicker(Platform.OS === 'ios');
+        setReminderTime(currentDate);
     };
 
 
@@ -186,8 +210,52 @@ export default function QuestsScreen() {
                                             </Text>
                                         </TouchableOpacity>
                                     ))}
+
                                 </View>
                             </View>
+
+                            <View style={[styles.row, { marginBottom: 8 }]}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <Bell color={Colors.textDim} size={16} />
+                                    <Text style={[styles.label, { marginBottom: 0, marginLeft: 8 }]}>Set Reminder</Text>
+                                </View>
+                                <Switch
+                                    value={enableReminder}
+                                    onValueChange={v => {
+                                        setEnableReminder(v);
+                                        if (v && Platform.OS !== 'ios') {
+                                            setShowTimePicker(false); // Reset/Wait for user to click
+                                        }
+                                    }}
+                                    trackColor={{ false: Colors.surfaceHighlight, true: Colors.primary }}
+                                />
+                            </View>
+
+                            {enableReminder && (
+                                <View style={{ marginBottom: 20 }}>
+                                    {Platform.OS === 'android' && (
+                                        <TouchableOpacity
+                                            onPress={() => setShowTimePicker(true)}
+                                            style={styles.timeButton}
+                                        >
+                                            <Text style={styles.timeButtonText}>
+                                                {reminderTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+
+                                    {(Platform.OS === 'ios' || showTimePicker) && (
+                                        <DateTimePicker
+                                            testID="dateTimePicker"
+                                            value={reminderTime}
+                                            mode="time"
+                                            is24Hour={true}
+                                            display="default"
+                                            onChange={onChangeTime}
+                                        />
+                                    )}
+                                </View>
+                            )}
 
                             <Text style={styles.label}>Attribute</Text>
                             <View style={styles.chips}>
@@ -375,5 +443,16 @@ const styles = StyleSheet.create({
     dayText: {
         color: Colors.textDim,
         fontSize: 12,
+    },
+    timeButton: {
+        backgroundColor: Colors.surfaceHighlight,
+        padding: 12,
+        borderRadius: 8,
+        alignItems: 'center',
+    },
+    timeButtonText: {
+        color: Colors.text,
+        fontSize: 16,
+        fontWeight: 'bold',
     }
 });
