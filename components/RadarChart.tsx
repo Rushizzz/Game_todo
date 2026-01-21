@@ -13,22 +13,20 @@ interface RadarChartProps {
 const RadarChart: React.FC<RadarChartProps> = ({ data, maxValue = 10, size = 300 }) => {
     const center = size / 2;
     const radius = (size * 0.8) / 2;
-    const angleSlice = (Math.PI * 2) / 5;
+    const angleSlice = (Math.PI * 2) / data.length;
 
     // Helper to get coordinates
     const getCoordinates = (value: number, index: number, max: number) => {
         const angle = index * angleSlice - Math.PI / 2; // Start at top
-        // Normalize value: If value > max, cap it visually or rely on max logic? 
-        // For now, let's just log scaling.
         const normalized = Math.min(value / max, 1);
         const x = center + Math.cos(angle) * (radius * normalized);
         const y = center + Math.sin(angle) * (radius * normalized);
         return { x, y };
     };
 
-    // Background Webs (Concentric Pentagons)
+    // Background Webs (Concentric Pentagons/Polygons)
     const webs = [0.2, 0.4, 0.6, 0.8, 1].map((scale) => {
-        const points = Array.from({ length: 5 }).map((_, i) => {
+        const points = Array.from({ length: data.length }).map((_, i) => {
             const { x, y } = getCoordinates(maxValue * scale, i, maxValue);
             return `${x},${y}`;
         }).join(' ');
@@ -99,7 +97,7 @@ const RadarChart: React.FC<RadarChartProps> = ({ data, maxValue = 10, size = 300
                             cx={x}
                             cy={y}
                             r="4"
-                            fill={Colors.attributes[attr.name]}
+                            fill={attr.color}
                         />
                     )
                 })}

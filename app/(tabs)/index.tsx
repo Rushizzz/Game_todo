@@ -6,7 +6,6 @@ import RadarChart from '../../components/RadarChart';
 import TaskCard from '../../components/TaskCard';
 import { Colors } from '../../constants/Colors';
 import { useGameStore } from '../../stores/gameStore';
-import { AttributeName } from '../../types/game';
 
 const { width } = Dimensions.get('window');
 
@@ -26,9 +25,8 @@ export default function DashboardScreen() {
     }
   };
 
-  const attributeList = ['intelligence', 'strength', 'love', 'network', 'family'].map(
-    (name) => attributes[name as AttributeName]
-  );
+  // Use dynamic attributes from store
+  const attributeList = Object.values(attributes).sort((a, b) => b.level - a.level);
 
   // Find max level for chart scaling (at least 10)
   const maxLevel = Math.max(10, ...attributeList.map(a => a.level));
@@ -54,18 +52,23 @@ export default function DashboardScreen() {
           {/* Hero Chart & Details */}
           <View style={styles.chartContainer}>
             <Text style={styles.sectionTitle}>STATUS</Text>
-            <RadarChart data={attributeList} maxValue={maxLevel} size={250} />
-
-            <View style={styles.statsGrid}>
-              {attributeList.map(attr => (
-                <View key={attr.name} style={styles.miniStat}>
-                  <Text style={[styles.miniStatLabel, { color: Colors.attributes[attr.name] }]}>
-                    {attr.name.toUpperCase().substring(0, 3)}
-                  </Text>
-                  <Text style={styles.miniStatValue}>{attr.level}</Text>
+            {attributeList.length > 0 ? (
+              <>
+                <RadarChart data={attributeList} maxValue={maxLevel} size={250} />
+                <View style={styles.statsGrid}>
+                  {attributeList.map(attr => (
+                    <View key={attr.id} style={styles.miniStat}>
+                      <Text style={[styles.miniStatLabel, { color: attr.color }]}>
+                        {attr.name.toUpperCase().substring(0, 3)}
+                      </Text>
+                      <Text style={styles.miniStatValue}>{attr.level}</Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
+              </>
+            ) : (
+              <Text style={{ color: Colors.textDim, padding: 20 }}>No attributes defined.</Text>
+            )}
           </View>
 
           {/* Suggested Quests */}

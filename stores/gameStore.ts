@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
+import * as Notifications from 'expo-notifications';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { Difficulty, GameState, Task } from '../types/game';
@@ -9,22 +10,24 @@ interface GameActions {
     addTask: (task: Omit<Task, 'id' | 'createdAt' | 'completed'>) => void;
     updateTask: (taskId: string, updates: Partial<Task>) => void;
     completeTask: (taskId: string) => { levelUp: boolean };
-    uncompleteTask: (taskId: string) => void; // New Action
+    uncompleteTask: (taskId: string) => void;
     deleteTask: (taskId: string) => void;
     damagePlayer: (amount: number) => void;
     healPlayer: (amount: number) => void;
     checkDailyReset: () => void;
     resetGame: () => void;
     setUserName: (name: string) => void;
+    addAttribute: (name: string, color: string, icon?: string) => void;
+    deleteAttribute: (id: string, options?: { transferTo?: string }) => void;
 }
 
 const INITIAL_STATE: Omit<GameState, 'tasks'> = {
     attributes: {
-        intelligence: { name: 'intelligence', level: 1, xp: 0, totalXp: 0 },
-        strength: { name: 'strength', level: 1, xp: 0, totalXp: 0 },
-        love: { name: 'love', level: 1, xp: 0, totalXp: 0 },
-        network: { name: 'network', level: 1, xp: 0, totalXp: 0 },
-        family: { name: 'family', level: 1, xp: 0, totalXp: 0 },
+        intelligence: { id: 'intelligence', name: 'intelligence', level: 1, xp: 0, totalXp: 0, color: '#2196F3', isCustom: false },
+        strength: { id: 'strength', name: 'strength', level: 1, xp: 0, totalXp: 0, color: '#F44336', isCustom: false },
+        love: { id: 'love', name: 'love', level: 1, xp: 0, totalXp: 0, color: '#E91E63', isCustom: false },
+        network: { id: 'network', name: 'network', level: 1, xp: 0, totalXp: 0, color: '#9C27B0', isCustom: false },
+        family: { id: 'family', name: 'family', level: 1, xp: 0, totalXp: 0, color: '#4CAF50', isCustom: false },
     },
     hp: 100,
     maxHp: 100,
@@ -72,7 +75,6 @@ export const useGameStore = create<GameState & GameActions>()(
 
                 // Cancel old notification if it exists (and if we are changing notification settings)
                 if (task?.notificationId && (updates.enableNotification === false || updates.reminderTime !== task.reminderTime)) {
-                    const Notifications = require('expo-notifications');
                     Notifications.cancelScheduledNotificationAsync(task.notificationId);
                     updates.notificationId = undefined;
                 }
@@ -107,6 +109,17 @@ export const useGameStore = create<GameState & GameActions>()(
                 let levelUp = false;
 
                 const attr = state.attributes[task.attribute];
+                if (!attr) {
+                    console.warn(`Attribute ${task.attribute} not found for task ${task.id}`);
+                    // Optionally unassign attribute or just do nothing for leveling
+                    // Mark completed anyway? Or fail? 
+                    // Let's mark completed but no XP gain if attribute missing
+                    const updatedTasks = [...state.tasks];
+                    updatedTasks[taskIndex] = { ...task, completed: true, completedAt: Date.now() };
+                    set({ tasks: updatedTasks });
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    return { levelUp: false };
+                }
                 const newTotalXp = attr.totalXp + xpGain;
                 const newLevel = calculateLevelFromXp(newTotalXp);
 
@@ -142,7 +155,6 @@ export const useGameStore = create<GameState & GameActions>()(
                 const updatedTasks = [...state.tasks];
 
                 if (task.notificationId) {
-                    const Notifications = require('expo-notifications');
                     Notifications.cancelScheduledNotificationAsync(task.notificationId);
                 }
 
@@ -210,7 +222,6 @@ export const useGameStore = create<GameState & GameActions>()(
             deleteTask: (taskId) => {
                 const task = get().tasks.find(t => t.id === taskId);
                 if (task?.notificationId) {
-                    const Notifications = require('expo-notifications');
                     Notifications.cancelScheduledNotificationAsync(task.notificationId);
                 }
                 set((state) => ({ tasks: state.tasks.filter((t) => t.id !== taskId) }));
@@ -268,6 +279,68 @@ export const useGameStore = create<GameState & GameActions>()(
 
             setUserName: (name) => set({ userName: name }),
 
+            addAttribute: (name, color, icon) => {
+                const id = name.toLowerCase().replace(/\s+/g, '-');
+                set((state) => {
+                    if (state.attributes[id]) return state; // Already exists
+
+                    // Limit check: User requested max 5 attributes? Or max 5 CUSTOM?
+                    // Assuming Max 5 Custom for now to allow Defaults + Custom.
+                    // If total max 5, we should check Object.keys(state.attributes).length >= 5
+                    const customCount = Object.values(state.attributes).filter(a => a.isCustom).length;
+                    if (customCount >= 5) {
+                        alert("Max 5 custom attributes allowed.");
+                        return state;
+                    }
+
+                    return {
+                        attributes: {
+                            ...state.attributes,
+                            [id]: {
+                                id,
+                                name,
+                                level: 1,
+                                xp: 0,
+                                totalXp: 0,
+                                color,
+                                icon,
+                                isCustom: true,
+                            }
+                        }
+                    };
+                });
+            },
+
+            deleteAttribute: (id, options) => {
+                set((state) => {
+                    const newAttributes = { ...state.attributes };
+                    delete newAttributes[id];
+
+                    // Handle tasks associated with this attribute
+                    // For now, if no transfer, we might leave them or delete them?
+                    // User story says: "option to reassign existing XP to a core attribute or delete the history".
+                    // That implies changing historical completed tasks? 
+                    // For now, let's keep it simple: Just remove the attribute. 
+                    // Tasks might point to an invalid attribute ID, so we should filter or update them.
+
+                    let newTasks = state.tasks;
+                    if (options?.transferTo && state.attributes[options.transferTo]) {
+                        newTasks = state.tasks.map(t => {
+                            if (t.attribute === id) return { ...t, attribute: options.transferTo! };
+                            return t;
+                        });
+                    } else {
+                        // If we are just deleting, we might want to delete the tasks too to clean up?
+                        newTasks = state.tasks.filter(t => t.attribute !== id);
+                    }
+
+                    return {
+                        attributes: newAttributes,
+                        tasks: newTasks
+                    };
+                });
+            },
+
             resetGame: () => {
                 set({ ...INITIAL_STATE, tasks: [] });
             },
@@ -275,6 +348,35 @@ export const useGameStore = create<GameState & GameActions>()(
         {
             name: 'game-storage',
             storage: createJSONStorage(() => AsyncStorage),
+            version: 1,
+            migrate: (persistedState: any, version: number) => {
+                if (version === 0 || !version) {
+                    // Migrate from version 0 to 1
+                    const oldState = persistedState as GameState;
+                    const newAttributes: any = { ...oldState.attributes };
+
+                    const DEFAULT_COLORS: Record<string, string> = {
+                        intelligence: '#2196F3',
+                        strength: '#F44336',
+                        love: '#E91E63',
+                        network: '#9C27B0',
+                        family: '#4CAF50',
+                    };
+
+                    Object.keys(newAttributes).forEach(key => {
+                        const attr = newAttributes[key];
+                        if (!attr.id) attr.id = key;
+                        if (!attr.color) attr.color = DEFAULT_COLORS[key] || '#FFC107'; // Default to Amber if unknown
+                        if (attr.isCustom === undefined) attr.isCustom = !DEFAULT_COLORS[key];
+                    });
+
+                    return {
+                        ...oldState,
+                        attributes: newAttributes
+                    };
+                }
+                return persistedState;
+            },
             onRehydrateStorage: () => (state) => {
                 state?.checkDailyReset();
             }
@@ -291,15 +393,30 @@ const scheduleTaskNotification = async (task: Task): Promise<string | undefined>
     // Let's us specific imports or just 'any' cast if generic type is tricky, 
     // BUT better to use the correct type.
 
-    const Notifications = require('expo-notifications');
+    const now = Date.now();
+    const triggerTimestamp = date.getTime();
 
-    // For repeating daily at specific time, we use:
-    const trigger = {
+    if (isNaN(triggerTimestamp)) {
+        console.error("Invalid reminder time for task", task.id);
+        return undefined;
+    }
+
+    // If time is in the past, schedule for 5 seconds from now (or ignore)
+    // For now, let's just ensure it's positive.
+    let seconds = (triggerTimestamp - now) / 1000;
+    if (seconds <= 0) seconds = 1; // Immediate-ish
+
+    // Explicit casting to any to avoid strict type issues with trigger union
+    const trigger: any = task.isDaily ? {
         type: Notifications.SchedulableTriggerInputTypes.CALENDAR,
         hour: date.getHours(),
         minute: date.getMinutes(),
+        repeats: true,
+    } : {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: seconds,
         repeats: false,
-    } as any;
+    };
 
     try {
         const id = await Notifications.scheduleNotificationAsync({

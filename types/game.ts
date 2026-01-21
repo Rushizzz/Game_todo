@@ -1,10 +1,14 @@
-export type AttributeName = 'intelligence' | 'strength' | 'love' | 'network' | 'family';
+export type AttributeName = string;
 
 export interface Attribute {
-    name: AttributeName;
+    id: string;
+    name: string;
     level: number;
     xp: number;
     totalXp: number; // Cumulative XP
+    color: string;
+    icon?: string; // Icon name (from icon set)
+    isCustom?: boolean;
 }
 
 export type Difficulty = 'trivial' | 'easy' | 'medium' | 'hard' | 'epic';

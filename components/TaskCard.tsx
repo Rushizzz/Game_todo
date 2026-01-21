@@ -3,6 +3,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import { Colors } from '../constants/Colors';
+import { useGameStore } from '../stores/gameStore';
 import { Task } from '../types/game';
 
 const AttributeIcons: Record<string, any> = {
@@ -22,8 +23,10 @@ interface TaskCardProps {
 }
 
 const TaskCard: React.FC<TaskCardProps> = ({ task, onComplete, onUncomplete, onDelete, onEdit }) => {
+    const { attributes } = useGameStore();
     const Icon = AttributeIcons[task.attribute] || Circle;
-    const color = Colors.attributes[task.attribute] || Colors.text;
+    const attr = attributes[task.attribute];
+    const color = attr ? attr.color : Colors.text;
 
     const renderRightActions = (progress: any, dragX: any) => {
         return (

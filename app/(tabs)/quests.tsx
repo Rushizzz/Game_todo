@@ -12,7 +12,7 @@ import { AttributeName, Difficulty, Task } from '../../types/game';
 const { width } = Dimensions.get('window');
 
 export default function QuestsScreen() {
-    const { tasks, completeTask, uncompleteTask, addTask, deleteTask, updateTask } = useGameStore();
+    const { tasks, completeTask, uncompleteTask, addTask, deleteTask, updateTask, attributes } = useGameStore();
     const [modalVisible, setModalVisible] = useState(false);
     const confettiRef = useRef<ConfettiCannon>(null);
 
@@ -135,7 +135,7 @@ export default function QuestsScreen() {
         deleteTask(id);
     }
 
-    const attributesList: AttributeName[] = ['intelligence', 'strength', 'love', 'network', 'family'];
+    const attributesList = Object.values(attributes);
     const difficulties: Difficulty[] = ['trivial', 'easy', 'medium', 'hard', 'epic'];
 
     return (
@@ -259,13 +259,13 @@ export default function QuestsScreen() {
 
                             <Text style={styles.label}>Attribute</Text>
                             <View style={styles.chips}>
-                                {attributesList.map(a => (
+                                {attributesList.map(attr => (
                                     <TouchableOpacity
-                                        key={a}
-                                        style={[styles.chip, attribute === a && { backgroundColor: Colors.attributes[a] }]}
-                                        onPress={() => setAttribute(a)}
+                                        key={attr.id}
+                                        style={[styles.chip, attribute === attr.id && { backgroundColor: attr.color }]}
+                                        onPress={() => setAttribute(attr.id)}
                                     >
-                                        <Text style={[styles.chipText, attribute === a && { color: 'white' }]}>{a.toUpperCase()}</Text>
+                                        <Text style={[styles.chipText, attribute === attr.id && { color: 'white' }]}>{attr.name.toUpperCase()}</Text>
                                     </TouchableOpacity>
                                 ))}
                             </View>
